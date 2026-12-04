@@ -12,7 +12,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Reservar Turno - Stefy Nail</title>
-<link rel="icon" href="logo.png">
 <link rel="stylesheet" href="style.css">
 <meta name="theme-color" content="#ff5da2">
 <style>
@@ -169,7 +168,7 @@ header::before {
 <script>
 // STEFY NAIL - SOLO RESERVAR
 // NUEVA IMPLEMENTACION DE APPS SCRIPT
-const SHEET_URL = "https://script.google.com/macros/s/AKfycbzTBtp_n2A77aeXu47w9TctLoFmJ4FKxARZRwk7GlPLpqXQfQmjLtR6nYPS-uI8r5Jt/exec";
+const SHEET_URL = "https://script.google.com/macros/s/AKfycbxTuAN0zJ5oax3KS31N0r0f61oRawRKB3P8xUZMZ6sCwguBP0vkSTtkM6MF-Q8NIBMi/exec";
 
 // Normaliza una hora a formato HH:MM
 function normalizarHora(h) {
@@ -202,7 +201,39 @@ function hoyLocal() {
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
 
-// HORARIOS 1H30 - LUN A VIE 9:30 A 19:00 / SAB 9:30 A 14:00
+// DURACION POR SERVICIO - en minutos
+const DURACION = {
+  "Perfilado de Cejas": 45,
+  "Esculpidas": 120,
+  "Softgel": 120,
+  "Kapping": 90,
+  "Podo Estética Sin Esmalte": 90,
+  "Pedicura Con Esmalte": 90,
+  "Pedicura Con Uñas Esculpidas": 120,
+  "Manicura Simple": 60,
+  "Manicura Semipermanente": 60,
+  "Pedicura Sin Esmalte": 60
+};
+
+function duracionSeleccionada() {
+  const s = document.getElementById('servicio').value;
+  for (const nombre in DURACION) {
+    if (s.includes(nombre)) return DURACION[nombre];
+  }
+  return 60;
+}
+
+function generarHorarios(inicioMin, finMin) {
+  const arr = [];
+  for (let m = inicioMin; m <= finMin; m += 30) {
+    const h = String(Math.floor(m / 60)).padStart(2, "0");
+    const mm = String(m % 60).padStart(2, "0");
+    arr.push(h + ":" + mm);
+  }
+  return arr;
+}
+
+// HORARIOS CADA 30 MIN - LUN A VIE 9:30 A 18:30 / SAB 9:30 A 14:00
 const fechaInput = document.getElementById('fecha');
 const horaSelect = document.getElementById('hora');
 const msgHorario = document.getElementById('msgHorario');
@@ -227,15 +258,14 @@ async function actualizarHoras() {
 
   let horarios = [];
   if (dia === 6) {
-    horarios = ['09:30', '11:00', '12:30'];
+    horarios = generarHorarios(9*60+30, 14*60);
   } else {
-    horarios = ['09:30', '11:00', '12:30', '14:00', '15:30', '17:00'];
+    horarios = generarHorarios(9*60+30, 18*60+30);
   }
 
   horaSelect.innerHTML = '<option value="">Consultando horarios...</option>';
   const ocupados = await consultarOcupados(fechaInput.value);
 
-  // Si mientras tanto eligió otra fecha, ignoramos esta respuesta
   if (miConsulta !== consultaId) return;
 
   if (ocupados === null) {
@@ -244,7 +274,18 @@ async function actualizarHoras() {
     return;
   }
 
-  const disponibles = horarios.filter(h => !ocupados.includes(h));
+  const dur = duracionSeleccionada();
+  const ocupadosSet = new Set(ocupados);
+  const disponibles = horarios.filter(h => {
+    const [hh, mm] = h.split(":").map(Number);
+    const inicio = hh * 60 + mm;
+    for (let m = inicio; m < inicio + dur; m += 30) {
+      const bh = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+      if (ocupadosSet.has(bh)) return false;
+    }
+    return true;
+  });
+
   if (disponibles.length === 0) {
     horaSelect.innerHTML = '<option value="">Sin turnos disponibles ese día</option>';
     msgHorario.textContent = 'Ese día ya está completo 💖 Elegí otro día';
@@ -329,6 +370,7 @@ function actualizarSena() {
 }
 
 document.getElementById('servicio').addEventListener('change', actualizarSena);
+document.getElementById('servicio').addEventListener('change', () => { if (fechaInput.value) actualizarHoras(); });
 actualizarSena();
 
 document.getElementById('btnReservar').addEventListener('click', reservar);
@@ -336,7 +378,7 @@ document.getElementById('btnReservar').addEventListener('click', reservar);
 let reservando = false;
 
 async function reservar() {
-  if (reservando) return; // evita doble click
+  if (reservando) return;
 
   let n = document.getElementById('nombre').value.trim();
   let ap = document.getElementById('apellido').value.trim();
@@ -361,7 +403,6 @@ async function reservar() {
   btn.disabled = true;
 
   try {
-    // Última verificación justo antes de guardar
     const ocupados = await consultarOcupados(f);
     if (ocupados === null) {
       alert('No pudimos verificar la disponibilidad 😔 Probá de nuevo en un momento');
@@ -373,7 +414,7 @@ async function reservar() {
       alert('Esa hora ya está reservada 💅 Elegí otra hora porfa');
       msgEl.style.display = 'block';
       msgEl.textContent = 'Esa hora ya está reservada 💅 Elegí otra hora';
-      actualizarHoras(); // refresca la lista sin esa hora
+      actualizarHoras();
       return;
     }
 
@@ -394,7 +435,6 @@ async function reservar() {
     let msg = `Hola Stefy! Soy ${nombreCompleto} (${tel}), quiero reservar ${s} para el ${f} a las ${h} 💅 - Pago: ${textoPago}`;
     window.open('https://wa.me/5491151173182?text=' + encodeURIComponent(msg), '_blank');
 
-    // Refresca las horas para que la reservada desaparezca de la lista
     actualizarHoras();
   } finally {
     reservando = false;
