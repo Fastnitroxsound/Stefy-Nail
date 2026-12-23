@@ -1,6 +1,6 @@
-// STEFY NAIL - Service Worker - Versión 8
+// STEFY NAIL - Service Worker - Versión 9
 // Cambiar este nombre borra la caché vieja en todos los celulares
-const CACHE_NAME = 'stefy-nail-v8';
+const CACHE_NAME = 'stefy-nail-v9';
 
 const urlsToCache = [
   './',
